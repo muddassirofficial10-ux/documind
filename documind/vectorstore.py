@@ -43,4 +43,19 @@ class VectorStore:
     def save(self) -> None:
         faiss.write_index(self.index, str(self.index_path))
         self.chunks_path.write_text(json.dumps([asdict(c) for c in self.chunks], indent=1),
-                                    encoding="utf-8")
+                                    encoding="utf-8")       
+    def remove_source(self, source: str) -> int:
+        """Delete every chunk of one document and rebuild the index without them."""
+        keep = [i for i, c in enumerate(self.chunks) if c.source != source]
+        removed = len(self.chunks) - len(keep)
+        if removed == 0:
+            return 0
+        new_index = faiss.IndexFlatIP(self.index.d)
+        if keep:
+            # reconstruct(i) gives back the stored vector, so we don't need to embed again
+            new_index.add(np.vstack([self.index.reconstruct(i) for i in keep]))
+        self.chunks = [Chunk(new_id, c.text, c.source, c.location)
+                       for new_id, c in enumerate([self.chunks[i] for i in keep])]
+        self.index = new_index
+        self.save()
+        return removed
