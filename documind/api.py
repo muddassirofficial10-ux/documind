@@ -98,3 +98,12 @@ def ask(request: AskRequest, x_workspace: str = Header(default="default")):
     except httpx.HTTPError:
         raise HTTPException(503, "The AI model is not reachable. Is Ollama running?")
     return {"answer": answer.text, "sources": answer.sources}
+
+
+
+# Serve the web page (static/index.html) at http://127.0.0.1:8001/
+# This must stay at the END, after all /api routes, so it doesn't hide them.
+from fastapi.staticfiles import StaticFiles
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocuMind</title>
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --accent:#4f46e5; --border:#e5e7eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--accent); color:#fff; padding:14px 20px; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:2px 0 0; font-size:13px; opacity:.85; }
+  main { display:grid; grid-template-columns:280px 1fr; gap:16px; max-width:1100px; margin:16px auto; padding:0 12px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
+  .card h2 { margin:0 0 10px; font-size:15px; }
+  #drop { border:2px dashed var(--border); border-radius:10px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; font-size:14px; }
+  #drop.over { border-color:var(--accent); color:var(--accent); }
+  #docs { list-style:none; padding:0; margin:12px 0 0; }
+  #docs li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--border); font-size:14px; word-break:break-all; }
+  #docs button { border:none; background:none; color:#dc2626; cursor:pointer; font-size:16px; }
+  #status { font-size:13px; color:var(--muted); margin-top:8px; min-height:18px; }
+  #chat { display:flex; flex-direction:column; height:calc(100vh - 120px); }
+  #messages { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding-right:4px; }
+  .msg { max-width:85%; padding:10px 12px; border-radius:12px; white-space:pre-wrap; line-height:1.45; font-size:15px; }
+  .user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .bot { align-self:flex-start; background:#eef0f6; }
+  .hint { align-self:center; color:var(--muted); font-size:14px; margin-top:30px; }
+  .sources { margin-top:8px; padding-top:6px; border-top:1px solid #d9dce6; font-size:12px; color:var(--muted); }
+  form { display:flex; gap:8px; margin-top:10px; }
+  input[type=text] { flex:1; padding:12px; border:1px solid var(--border); border-radius:10px; font-size:16px; }
+  button.send { background:var(--accent); color:#fff; border:none; border-radius:10px; padding:0 18px; font-size:16px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  @media (max-width: 760px) {            /* phones: stack the two panels */
+    main { grid-template-columns:1fr; }
+    #chat { height:70vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>DocuMind</h1>
+  <p>Ask questions about your documents. Answers come with sources.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Your documents</h2>
+    <div id="drop">Drop files here or tap to choose<br><small>PDF, Word, TXT, MD</small></div>
+    <input type="file" id="fileInput" multiple accept=".pdf,.docx,.txt,.md" hidden>
+    <div id="status"></div>
+    <ul id="docs"></ul>
+  </section>
+
+  <section class="card" id="chat">
+    <div id="messages"><div class="hint">Upload a document, then ask a question.</div></div>
+    <form id="askForm">
+      <input type="text" id="question" placeholder="Ask about your documents..." autocomplete="off" required>
+      <button class="send" id="sendBtn">Ask</button>
+    </form>
+  </section>
+</main>
+
+<script>
+// ---- A private workspace for this browser ----
+function newId() {
+  const id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+           : Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return id.replace(/[^A-Za-z0-9_-]/g, "");
+}
+let workspace = localStorage.getItem("documind-workspace");
+if (!workspace) {
+  workspace = newId();
+  localStorage.setItem("documind-workspace", workspace);
+}
+
+const $ = (id) => document.getElementById(id);
+
+// ---- One helper for every API call ----
+async function call(path, options = {}) {
+  const response = await fetch("/api" + path, {
+    ...options,
+    headers: { "X-Workspace": workspace, ...(options.headers || {}) },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : `Error ${response.status}`;
+    throw new Error(detail);
+  }
+  return data;
+}
+
+// ---- Documents ----
+async function loadDocs() {
+  const data = await call("/documents");
+  const list = $("docs");
+  list.innerHTML = "";
+  for (const name of data.documents) {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = "📄 " + name;           // textContent = safe, never runs as HTML
+    const del = document.createElement("button");
+    del.textContent = "✕";
+    del.title = "Delete";
+    del.onclick = async () => {
+      if (!confirm(`Delete ${name}?`)) return;
+      await call("/documents/" + encodeURIComponent(name), { method: "DELETE" });
+      loadDocs();
+    };
+    li.append(span, del);
+    list.append(li);
+  }
+}
+
+async function upload(files) {
+  for (const file of files) {
+    $("status").textContent = `Reading ${file.name}... (this can take a moment)`;
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const data = await call("/documents", { method: "POST", body: form });
+      $("status").textContent = `✔ ${file.name}: ${data.chunks_added} chunks added`;
+    } catch (error) {
+      $("status").textContent = `✖ ${file.name}: ${error.message}`;
+    }
+  }
+  loadDocs();
+}
+
+const drop = $("drop");
+drop.onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => { upload(e.target.files); e.target.value = ""; };
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files); };
+
+// ---- Chat ----
+function addMessage(text, cls) {
+  const hint = document.querySelector(".hint");
+  if (hint) hint.remove();
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  div.textContent = text;
+  $("messages").append(div);
+  $("messages").scrollTop = $("messages").scrollHeight;
+  return div;
+}
+
+$("askForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const question = $("question").value.trim();
+  if (!question) return;
+  $("question").value = "";
+  addMessage(question, "user");
+  const bot = addMessage("Thinking...", "bot");
+  $("sendBtn").disabled = true;
+  try {
+    const data = await call("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, k: 4 }),
+    });
+    bot.textContent = data.answer;
+    if (data.sources.length) {
+      const src = document.createElement("div");
+      src.className = "sources";
+      src.textContent = "Sources:\n" + data.sources
+        .map((s) => `[${s.n}] ${s.source}, ${s.location}`).join("\n");
+      bot.append(src);
+    }
+  } catch (error) {
+    bot.textContent = "⚠ " + error.message;
+  }
+  $("sendBtn").disabled = false;
+  $("messages").scrollTop = $("messages").scrollHeight;
+};
+
+loadDocs().catch((error) => { $("status").textContent = "⚠ " + error.message; });
+</script>
+</body>
+</html>
