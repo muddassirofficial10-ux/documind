@@ -1,0 +1,9 @@
+[project]
+name = "documind"
+version = "0.1.0"
+description = "Ask questions about your documents and get answers with sources (RAG)."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
