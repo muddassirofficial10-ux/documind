@@ -47,12 +47,14 @@ class FastEmbedEmbedder:
 
     def __init__(self, model: str = os.getenv("FASTEMBED_MODEL", "BAAI/bge-small-en-v1.5")):
         from fastembed import TextEmbedding  # imported here, so laptop runs don't load it
-        self.model = TextEmbedding(model, cache_dir=os.getenv("MODEL_CACHE"))
+                # threads=1 and small batches keep memory low (free servers have only 512 MB RAM)
+        self.model = TextEmbedding(model, cache_dir=os.getenv("MODEL_CACHE"), threads=1)
+        self.batch_size = 8
         self.dim = len(next(iter(self.model.embed(["dimension check"]))))  # 384 for bge-small
 
     # passage_embed / query_embed add the prefixes this model was trained with.
     def embed_documents(self, texts: list[str]) -> np.ndarray:
-        return normalise(list(self.model.passage_embed(texts)))
+                return normalise(list(self.model.passage_embed(texts, batch_size=self.batch_size)))
 
     def embed_query(self, text: str) -> np.ndarray:
         return normalise(list(self.model.query_embed(text)))[0]

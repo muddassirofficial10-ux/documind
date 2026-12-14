@@ -6,6 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MODEL_CACHE=/models \
     LLM_PROVIDER=groq \
     EMBED_PROVIDER=fastembed \
+    MAX_UPLOAD_MB=10 \
+    MAX_DOCUMENTS=10 \
     HF_HUB_DISABLE_TELEMETRY=1
 
 WORKDIR /app
@@ -25,4 +27,4 @@ RUN useradd --create-home --uid 1000 appuser && mkdir -p /data && chown -R appus
 USER appuser
 
 EXPOSE 8000
-CMD ["uvicorn", "documind.api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn documind.api:app --host 0.0.0.0 --port ${PORT:-8000}"]
