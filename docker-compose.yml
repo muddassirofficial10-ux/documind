@@ -10,6 +10,8 @@ services:
       - "8001:8000"
     environment:
       OLLAMA_URL: http://ollama:11434
+      LLM_PROVIDER: ollama
+      EMBED_PROVIDER: ollama
     volumes:
       - documind-data:/data
     depends_on:

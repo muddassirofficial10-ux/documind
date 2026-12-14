@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from documind import api
+from documind.limits import RateLimiter
 
 
 @pytest.fixture
@@ -11,6 +12,9 @@ def client(tmp_path, monkeypatch, embedder, llm):
     monkeypatch.setattr(api, "embedder", embedder)
     monkeypatch.setattr(api, "llm", llm)
     monkeypatch.setattr(api, "stores", {})
+    monkeypatch.setattr(api, "ask_limiter", RateLimiter(1000, 60))    
+    # fresh, generous limits
+    monkeypatch.setattr(api, "upload_limiter", RateLimiter(1000, 60))
     return TestClient(api.app)
 
 
@@ -64,3 +68,28 @@ def test_delete_missing_document_gives_404(client):
 def test_empty_question_is_rejected(client):
     r = client.post("/api/ask", json={"question": ""}, headers={"X-Workspace": "alice"})
     assert r.status_code == 422
+
+
+def test_too_many_questions_get_429(client, monkeypatch):
+    monkeypatch.setattr(api, "ask_limiter", RateLimiter(2, 60))
+    alice = {"X-Workspace": "alice"}
+    codes = [client.post("/api/ask", json={"question": "hi"}, headers=alice).status_code
+             for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_document_limit_per_workspace(client, monkeypatch):
+    monkeypatch.setattr(api, "MAX_DOCUMENTS", 1)
+    assert upload(client, "one.txt", "first file").status_code == 200
+    assert upload(client, "two.txt", "second file").status_code == 400
+
+
+def test_ai_service_down_gives_503(client, monkeypatch):
+    class BrokenLLM:
+        def chat(self, system, user):
+            raise RuntimeError("GROQ_API_KEY is not set")
+    monkeypatch.setattr(api, "llm", BrokenLLM())
+    upload(client, "notes.txt", "The office wifi password is changed every month by the IT team.")
+    r = client.post("/api/ask", headers={"X-Workspace": "alice"},
+                    json={"question": "How often is the office wifi password changed by the IT team?"})
+    assert r.status_code == 503

@@ -3,7 +3,10 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATA_DIR=/data \
-    OLLAMA_URL=http://ollama:11434
+    MODEL_CACHE=/models \
+    LLM_PROVIDER=groq \
+    EMBED_PROVIDER=fastembed \
+    HF_HUB_DISABLE_TELEMETRY=1
 
 WORKDIR /app
 
@@ -11,11 +14,14 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Download the embedding model while building, so the app starts fast
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/models')"
+
 COPY documind ./documind
 COPY static ./static
 
-# Run as a normal user, not root (security best practice)
-RUN useradd --create-home appuser && mkdir -p /data && chown appuser /data
+# Run as a normal user (uid 1000, which Hugging Face expects), not root
+RUN useradd --create-home --uid 1000 appuser && mkdir -p /data && chown -R appuser /data /models
 USER appuser
 
 EXPOSE 8000

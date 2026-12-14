@@ -1,3 +1,15 @@
+---
+title: DocuMind
+emoji: 📄
+colorFrom: indigo
+colorTo: blue
+sdk: docker
+app_port: 8000
+pinned: false
+short_description: Ask your documents questions, get cited answers
+---
+
+
 \# DocuMind
 
 
