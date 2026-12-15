@@ -54,7 +54,7 @@ class FastEmbedEmbedder:
 
     # passage_embed / query_embed add the prefixes this model was trained with.
     def embed_documents(self, texts: list[str]) -> np.ndarray:
-                return normalise(list(self.model.passage_embed(texts, batch_size=self.batch_size)))
+        return normalise(list(self.model.passage_embed(texts, batch_size=self.batch_size)))
 
     def embed_query(self, text: str) -> np.ndarray:
         return normalise(list(self.model.query_embed(text)))[0]
